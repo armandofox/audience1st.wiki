@@ -107,6 +107,28 @@ Since the tests also rely on the value of the application secrets, you need to
 set those values in the repo's environment variable settings in Travis CI. See
 the Testing page in this wiki for how to do that and for more details on the test suite.
 
+## Stripe Callbacks for Recurring Donations
+
+(If you don't plan to exercise Recurring Donations in development, you don't need to know this info.)
+
+Recurring donations make use of Stripe callbacks and webhooks.
+
+When the patron tries to setup a new recurring donation, the filled-out form served by `RecurringDonationsController#new` is posted to `RecurringDonationsController#create`, which redirects to a Stripe-hosted checkout page.  Once payment info is entered and payment is verified, Stripe will do a `GET` to `stripe_callback_recurring_donation_success_path()`.  When individual charges for each instance of the recurring donations are processed, Stripe will `POST` a webhook event to [tbd].
+
+This means that the URLs used by Stripe for the callbacks/postbacks must be globally routable.  In production, the app looks at the protocol/hostname/port portion of the `request` to construct the URL.  But if you're developing using `a1-staging.lvh.me:3000` as recommended, obviously that hostname won't work for callback/postback URLs.
+
+The [`ngrok`](ngrok.io) tool solves this problem by exposing a globally routable hostname that tunnels to your localhost, but the free plan just creates an ephemeral domain such as `4ED9-B1F8-40F9-82BF.ngrok-free.app`. This fails because multi-tenancy uses the first subdomain of the URL to identify the tenant, so we need to force the first subdomain to be `a1-staging`.  The rest of the domain doesn't matter: it can be `a1-staging.ngrok-free.app`, `a1-staging.my-ngrok-subdomain.ngrok.io`, etc.  **But you need a paid `ngrok` plan to configure a static non-ephemeral hostname for the tunnel.**
+
+Once you do this, when running `rails server`, start the tunnel and then set the envariable `CALLBACK_HOST` to the protocol+hostname+port used by your tunnel:
+
+```
+export CALLBACK_HOST=https://a1-staging.my-ngrok-domain.ngrok.io
+ngrok http --domain=$CALLBACK_HOST localhost:3000
+```
+
+The method `RecurringDonation#prepare_checkout` is responsible for creating the callback URL to pass to Stripe.  If you are running in development and the above envariable is not set, the app will raise an unhandled exception. 
+
+
 # Deploying to production or staging
 
 These instructions are for Heroku and assume that you have created a
