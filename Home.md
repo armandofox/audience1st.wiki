@@ -113,9 +113,9 @@ When the patron tries to setup a new recurring donation, the filled-out form ser
 
 This means that the URLs used by Stripe for the callbacks/postbacks must be globally routable.  In production, the app looks at the protocol/hostname/port portion of the `request` to construct the URL.  But if you're developing using `lvh.me` as recommended, obviously that hostname won't work for callback/postback URLs since it just resolves to `localhost`, and Stripe certainly should not be posting to that!
 
-The [`ngrok`](ngrok.io) tool solves this problem by exposing a globally routable hostname that tunnels to your localhost, but the free plan just creates an ephemeral domain such as `4ED9-B1F8-40F9-82BF.ngrok-free.app`. This fails because multi-tenancy uses the first subdomain of the URL to identify the tenant, so we need to force the first subdomain to be `a1-staging`.  The rest of the domain doesn't matter: it can be `a1-staging.ngrok-free.app`, `a1-staging.my-ngrok-subdomain.ngrok.io`, etc.  **But you need a paid `ngrok` plan to configure a static non-ephemeral hostname for the tunnel.**
+The [`ngrok`](ngrok.io) tool solves this problem by exposing a globally routable hostname that tunnels to your localhost, but the free plan just creates an ephemeral domain such as `4ED9-B1F8-40F9-82BF.ngrok.app`. This fails because A1's multi-tenancy scheme with `Apartment` uses the first subdomain of the URL to identify the tenant, so we need to force the first subdomain to be `a1-staging` (or whatever you're using for development).  The rest of the domain doesn't matter: it can be `a1-staging.ngrok-free.app`, `a1-staging.my-ngrok-subdomain.ngrok.io`, etc.  **But you need a paid `ngrok` plan to configure a static non-ephemeral hostname for the tunnel.**
 
-Once you do this, when running `rails server`, start the tunnel and then set the envariable `CALLBACK_HOST` to the protocol+hostname+port used by your tunnel:
+Once you do this, when running `rails server`, start the tunnel and then set the envariable `CALLBACK_HOST` (which is used by the `RecurringDonationsController` to construct the callback URL, if not running in production) to the protocol+hostname+port used by your tunnel:
 
 ```
 export CALLBACK_HOST=https://a1-staging.my-ngrok-domain.ngrok.io
@@ -124,6 +124,7 @@ ngrok http --domain=$CALLBACK_HOST localhost:3000
 
 The method `RecurringDonation#prepare_checkout` is responsible for creating the callback URL to pass to Stripe.  If you are running in development and the above envariable is not set, the app will raise an unhandled exception. 
 
+There is another issue: the callback from Stripe won't have the proper cookies to auth the user on whose behalf the callback is being made. The controller action that receives the callback can do a redirect, but the problem is that because of the ngrok tunnel, the hostname of the callback route looks like the `CALLBACK_HOST`. The redirect will (counterintuitively) work since the tunnel is running at that URL, but the cookies still will be wrong.  You have to manually revisit `a1-staging.lvh.me` to fix this.  This is only a problem in development.
 
 # Deploying to production or staging
 
